@@ -55,7 +55,7 @@ Shops sell this board as "PX4". Load ArduPilot Copter on it instead, because thi
 2. Load `pixhawk/aquawings.param`: Config, Full Parameter List, Load from file, Write. Restart, then do it once more.
 3. Calibrate the accelerometer, compass, radio and speed controllers. Mission Planner has a page for each. Set up the battery monitor for your power module.
 4. Propellers off, move each switch and check it against the table above.
-5. Set `GRIP_GRAB` and `GRIP_RELEASE` so the latch holds and lets go. Set `GRIP_NEUTRAL` to the same number as `GRIP_GRAB`.
+5. With the lifebuoy off, set `GRIP_GRAB` (hold) and `GRIP_RELEASE` so the latch holds and lets go without straining the servo. The file starts at 1200 and 1800. If the latch works backwards, swap the two numbers. Set `GRIP_NEUTRAL` to the same number as `GRIP_GRAB`.
 6. At the pool, draw a fence in Mission Planner that keeps the drone at least 10 m from the volunteer. The settings file adds a limit of 15 m high and 30 m from take-off.
 
 The battery voltages in the file are starting values for a 4S 5200 mAh pack. Adjust them after the first flights.

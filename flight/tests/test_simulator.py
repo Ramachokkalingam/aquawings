@@ -191,11 +191,11 @@ def test_rescue(demo):
     assert min(d for d, _ in demo.distances) > 2.2
 
     # The release servo never moved, not even during start-up, until the pilot's switch.
-    assert pilot.servo_seen - {0} == {1100}
+    assert pilot.servo_seen - {0} == {1200}
     pilot.drop = DOWN
-    demo.wait(lambda: pilot.servo == 1900, 5, "release")
+    demo.wait(lambda: pilot.servo == 1800, 5, "release")
     pilot.drop = UP
-    demo.wait(lambda: pilot.servo == 1100, 5, "hold again")
+    demo.wait(lambda: pilot.servo == 1200, 5, "hold again")
 
 
 def test_failures(demo):
@@ -223,4 +223,4 @@ def test_failures(demo):
     demo.wait(lambda: not pilot.armed, 60, "landing at home")
     pixhawk.poll()
     home = offset_between(*HOME, pixhawk.pose.lat, pixhawk.pose.lon)
-    assert hypot(*home) < 2 and pilot.servo_seen - {0} == {1100}
+    assert hypot(*home) < 2 and pilot.servo_seen - {0} == {1200}
