@@ -2,7 +2,10 @@
 
     python -m aquawatch.run --weights yolo26n.pt --source pool.mp4 --save out.mp4
 
-It writes one JSON line per alarm. It never drops the lifebuoy: a person has to
+    python -m aquawatch.run --weights best_ncnn_model --source picamera --screen 8000
+
+It writes one JSON line per alarm. With --screen it also shows the live picture and the
+alarms on a web page, where the operator marks each person as safe or needing help. It never drops the lifebuoy: a person has to
 look at the alarm and decide.
 """
 
@@ -15,6 +18,7 @@ import cv2
 
 from .camera import CameraMotion
 from .distress import DistressMonitor
+from .live import NewestFrame, PiCamera, Screen
 
 COLOURS = {"ok": (80, 200, 80), "watch": (0, 190, 255), "alarm": (40, 40, 255)}
 
@@ -30,9 +34,10 @@ def draw(frame, statuses):
 
 
 def watch(capture, find_people, on_alarm, live=False, fps=None, writer=None, monitor=None,
-          steady=False):
+          steady=False, screen=None, on_answer=None):
     """Process every frame. Returns (frames, processing seconds)."""
-    fps = fps or capture.get(cv2.CAP_PROP_FPS) or 30.0
+    if not live:
+        fps = fps or capture.get(cv2.CAP_PROP_FPS) or 30.0
     monitor = monitor or DistressMonitor()
     camera = CameraMotion()
     alarmed, boxes, frames, busy = set(), [], 0, 0.0
@@ -47,6 +52,12 @@ def watch(capture, find_people, on_alarm, live=False, fps=None, writer=None, mon
         height, width = frame.shape[:2]
         if not steady:
             monitor.move_camera(camera.update(frame, boxes))
+        for person, answer in screen.take_answers() if screen else ():
+            if on_answer:
+                on_answer({"time_s": round(now, 2), "person": person, "answer": answer})
+            if answer == "safe":
+                monitor.clear(person)
+                alarmed.discard(person)
         people = find_people(frame)
         boxes = [p.box for p in people]
         statuses = monitor.update(now, people, (width, height))
@@ -60,8 +71,12 @@ def watch(capture, find_people, on_alarm, live=False, fps=None, writer=None, mon
         alarmed = active
         busy += time.monotonic() - begin
         frames += 1
+        if writer is not None or screen is not None:
+            draw(frame, statuses)
         if writer is not None:
-            writer.write(draw(frame, statuses))
+            writer.write(frame)
+        if screen is not None:
+            screen.show(frame, statuses)
     return frames, busy
 
 
@@ -69,36 +84,58 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--weights", required=True, help="YOLO .pt file or exported model folder")
-    parser.add_argument("--source", required=True, help="video file, stream address or camera number")
+    parser.add_argument("--source", required=True, help="video file, stream address, camera number or picamera")
     parser.add_argument("--save", help="write a marked-up video here")
     parser.add_argument("--alarms", default="alarms.jsonl", help="where to write alarms")
+    parser.add_argument("--screen", type=int, metavar="PORT", help="show the alarm screen here")
+    parser.add_argument("--zoom", type=float, default=1.0, help="picamera only, 2 = twice as close")
     parser.add_argument("--confidence", type=float, default=0.25)
     parser.add_argument("--image-size", type=int, default=640)
     parser.add_argument("--steady", action="store_true", help="camera is fixed, skip drone motion")
     args = parser.parse_args()
+    if args.zoom < 1:
+        parser.error("--zoom must be 1 or more")
 
     from .detector import PersonTracker
 
-    live = args.source.isdigit() or "://" in args.source
-    capture = cv2.VideoCapture(int(args.source) if args.source.isdigit() else args.source)
-    if not capture.isOpened():
-        raise SystemExit(f"Could not open {args.source}")
-    fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
-    writer = None
+    live = args.source == "picamera" or args.source.isdigit() or "://" in args.source
+    if live and args.save:
+        raise SystemExit("--save works with recorded videos only")
+    fps = writer = None
+    if args.source == "picamera":
+        capture = PiCamera(zoom=args.zoom)
+    else:
+        capture = cv2.VideoCapture(int(args.source) if args.source.isdigit() else args.source)
+        if not capture.isOpened():
+            raise SystemExit(f"Could not open {args.source}")
+    if live:
+        capture = NewestFrame(capture)
+    else:
+        fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
     if args.save:
         size = (int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)))
         writer = cv2.VideoWriter(args.save, cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+    screen = Screen(args.screen) if args.screen else None
+    if screen:
+        print(f"Alarm screen: http://<this computer's address>:{screen.port}/{screen.code}/", flush=True)
 
     Path(args.alarms).parent.mkdir(parents=True, exist_ok=True)
-    with open(args.alarms, "w") as log:
+    answers_path = Path(args.alarms).with_suffix(".answers.jsonl")
+    with open(args.alarms, "w") as log, open(answers_path, "w") as answers:
         def on_alarm(event):
             line = json.dumps(event)
             log.write(line + "\n")
             log.flush()
             print("ALARM", line, flush=True)
 
+        def on_answer(event):
+            answers.write(json.dumps(event) + "\n")
+            answers.flush()
+            print("OPERATOR", json.dumps(event), flush=True)
+
         frames, busy = watch(capture, PersonTracker(args.weights, args.confidence, args.image_size),
-                             on_alarm, live=live, fps=fps, writer=writer, steady=args.steady)
+                             on_alarm, live=live, fps=fps, writer=writer, steady=args.steady,
+                             screen=screen, on_answer=on_answer)
     if writer is not None:
         writer.release()
     if frames:

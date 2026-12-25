@@ -22,9 +22,23 @@ pip install -r requirements.txt
 python -m aquawatch.run --weights best.pt --source pool.mp4 --save marked.mp4
 ```
 
-Use `--source 0` for a USB camera and `--steady` when the camera is fixed to something. Alarms go to `alarms.jsonl`.
+Use `--steady` when the camera is fixed to something. Alarms go to `alarms.jsonl`.
 
-A Pi Camera Module does not open with `--source 0` on current Raspberry Pi OS. Stream it instead, for example with `rpicam-vid`, and pass the stream address.
+### Live, with the alarm screen
+
+On the drone's Raspberry Pi:
+
+```bash
+python -m aquawatch.run --weights best_ncnn_model --source picamera --screen 8000
+```
+
+`picamera` needs the `picamera2` package that comes with Raspberry Pi OS. If you use a virtual environment, create it with `--system-site-packages`. For a USB camera, use `--source 0`.
+
+From about 13 m away, add `--zoom 2`. By calculation, a head is then about 15 pixels wide in the 640-pixel picture the model sees, instead of 8. The view is about 8.5 m wide instead of 17 m. Film your practice videos with the same height, distance, angle and zoom.
+
+It prints a web address with a random code in it. Replace `<this computer's address>` with the Pi's address (`hostname -I` shows it) and open the page on a phone or laptop on the same Wi-Fi. When an alarm comes up, press "Needs help" or "Person is safe". The answers are saved in `alarms.answers.jsonl`. "Needs help" only records the answer. The pilot still drops the lifebuoy with the switch.
+
+If the picture freezes or the Wi-Fi drops, the page says so. Keep a lifeguard watching the pool at all times, because this is a demo and not a safety system.
 
 The standard `yolo26n.pt` runs, but it only knows ordinary photos of people. On a SeaDronesSee drone clip with swimmers in open water it found the boats and none of the swimmers. Train it first.
 
