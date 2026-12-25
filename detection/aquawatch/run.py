@@ -17,7 +17,7 @@ from pathlib import Path
 import cv2
 
 from .camera import CameraMotion
-from .distress import DistressMonitor
+from .distress import DistressMonitor, Settings
 from .live import NewestFrame, PiCamera, Screen
 
 COLOURS = {"ok": (80, 200, 80), "watch": (0, 190, 255), "alarm": (40, 40, 255)}
@@ -88,6 +88,8 @@ def main():
     parser.add_argument("--save", help="write a marked-up video here")
     parser.add_argument("--alarms", default="alarms.jsonl", help="where to write alarms")
     parser.add_argument("--screen", type=int, metavar="PORT", help="show the alarm screen here")
+    parser.add_argument("--flood", action="store_true",
+                        help="river flood: raise an alarm for everyone seen, even if they move")
     parser.add_argument("--zoom", type=float, default=1.0, help="picamera only, 2 = twice as close")
     parser.add_argument("--confidence", type=float, default=0.25)
     parser.add_argument("--image-size", type=int, default=640)
@@ -135,7 +137,8 @@ def main():
 
         frames, busy = watch(capture, PersonTracker(args.weights, args.confidence, args.image_size),
                              on_alarm, live=live, fps=fps, writer=writer, steady=args.steady,
-                             screen=screen, on_answer=on_answer)
+                             screen=screen, on_answer=on_answer,
+                             monitor=DistressMonitor(Settings(flood=args.flood)))
     if writer is not None:
         writer.release()
     if frames:

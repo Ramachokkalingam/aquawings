@@ -7,6 +7,9 @@ several seconds. It raises an alarm for three patterns:
   motionless  stays in one place and barely moves at all
   vanished    was in open water, then disappeared from view
 
+In a flood the current carries people along, so "still moving" does not mean safe. With
+flood=True everyone seen for 2 seconds raises an alarm, reason "in flood water".
+
 Distances are measured in body sizes, so the rules do not depend on how high the
 drone is flying. The default thresholds are starting guesses. Tune them on your
 own pool footage before quoting any accuracy number.
@@ -27,6 +30,8 @@ class Settings:
     struggling_alarm_s: float = 8.0
     motionless_alarm_s: float = 12.0
     vanished_alarm_s: float = 5.0
+    flood: bool = False
+    flood_alarm_s: float = 2.0
     recover_rate: float = 2.0        # how fast the timer runs down once they look fine
     edge_margin: float = 0.05        # leaving through the picture edge is not vanishing
     same_person_distance: float = 1.5  # body sizes; a new track this close is the same person
@@ -47,7 +52,7 @@ class Observation:
 class Status:
     track_id: int
     state: str                # "ok", "watch" or "alarm"
-    reason: str               # "", "struggling", "motionless" or "vanished"
+    reason: str               # "", "struggling", "motionless", "vanished" or "in flood water"
     seconds: float            # how long the current pattern has lasted
     box: tuple
 
@@ -139,6 +144,10 @@ class DistressMonitor:
         p.box, p.last_seen = tuple(obs.box), now
         p.near_edge = self._near_edge(obs.box, frame_size)
 
+        if s.flood:
+            p.reason, p.timer = "in flood water", now - p.first_seen
+            p.alarmed = p.alarmed or p.timer >= s.flood_alarm_s
+            return
         pattern = self._pattern(now, p)
         if pattern:
             p.timer += dt
@@ -176,7 +185,8 @@ class DistressMonitor:
     def _missing(self, now, p, frame_size):
         """Handle a person not seen this frame. Returns False to forget them."""
         s = self.settings
-        if p.near_edge or p.last_seen - p.first_seen < s.min_history_s:
+        seen_enough = s.flood_alarm_s if s.flood else s.min_history_s
+        if p.near_edge or p.last_seen - p.first_seen < seen_enough:
             return False
         if self._near_edge(p.box, frame_size):      # the camera panned away
             return False

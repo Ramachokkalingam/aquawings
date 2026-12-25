@@ -4,7 +4,7 @@ import random
 import numpy as np
 import pytest
 
-from aquawatch.distress import DistressMonitor, Observation
+from aquawatch.distress import DistressMonitor, Observation, Settings
 
 SIZE = (1280, 720)
 FPS = 10
@@ -125,3 +125,18 @@ def test_coming_back_up_under_a_new_number_ends_the_vanished_alarm():
     assert alarm[1] == "vanished"
     statuses = monitor.update(16.0, [Observation(9, (520, 340, 580, 380))], SIZE)
     assert [(s.track_id, s.state) for s in statuses] == [(9, "ok")]
+
+
+def test_flood_mode_alarms_for_someone_carried_by_the_current():
+    def swept(t):
+        return 100 + 60 * t, 360, 60, 40
+
+    assert play(15, swept)[0] is None                # pool rules see a normal swimmer
+    alarm, _ = play(15, swept, DistressMonitor(Settings(flood=True)))
+    assert alarm[1] == "in flood water" and alarm[0] <= 2.2
+
+
+def test_flood_mode_reports_someone_going_under():
+    monitor = DistressMonitor(Settings(flood=True))
+    _, statuses = play(12, lambda t: (300 + 30 * t, 360, 60, 40) if t < 4 else None, monitor)
+    assert statuses[0].state == "alarm" and statuses[0].reason == "vanished"

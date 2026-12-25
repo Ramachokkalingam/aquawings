@@ -22,7 +22,17 @@ pip install -r requirements.txt
 python -m aquawatch.run --weights best.pt --source pool.mp4 --save marked.mp4
 ```
 
+`best.pt` stands for whichever trained model you use, such as `aquawings26s.pt`.
+
 Use `--steady` when the camera is fixed to something. Alarms go to `alarms.jsonl`.
+
+### River floods
+
+```bash
+python -m aquawatch.run --weights aquawings26s.pt --source river.mp4 --save marked.mp4 --flood
+```
+
+A person carried by a flood keeps moving, so the three patterns above can miss them. With `--flood`, anyone the camera sees for about 2 seconds raises an alarm. That includes people on boats, roofs and dry ground, because the model does not check whether someone is in the water. Leave it off for the pool demo.
 
 ### Live, with the alarm screen
 
@@ -40,11 +50,35 @@ It prints a web address with a random code in it. Replace `<this computer's addr
 
 If the picture freezes or the Wi-Fi drops, the page says so. Keep a lifeguard watching the pool at all times, because this is a demo and not a safety system.
 
-The standard `yolo26n.pt` runs, but it only knows ordinary photos of people. On a SeaDronesSee drone clip with swimmers in open water it found the boats and none of the swimmers. Train it first.
+## The trained model
+
+`aquawings26s.pt` is YOLO26s trained for 3 rounds on 5,465 pictures: 2,765 crops of swimmers filmed from drones (SeaDronesSee) and 2,700 COCO photos, most of them of people in or near water. It finds people. It does not recognise drowning by itself, which is the job of the rules above.
+
+People found at the default settings, on pictures kept out of training:
+
+| Test | Standard YOLO26s | Trained |
+|---|---|---|
+| Swimmers seen from a drone (1,000 people) | 43% | 90% |
+| Real flood photos (87 people in 30 photos) | 94% | 92% |
+| COCO photos in or near water (514 people) | 75% | 74% |
+
+On 18 flood photos without people, the trained model drew 5 wrong boxes in 4 photos. The standard one drew 3 in 2.
+
+Most of the flood photos were taken from the ground and show people wading, and the 87 people were marked by hand for this test. Very few show only a head above the water. There is no test yet on drone video of a person in a river flood.
+
+The model is not stored in this repository.
 
 ## Train it
 
-Open `training/train_detector.ipynb` in Google Colab with a GPU. It needs a free Roboflow key. At the end you download `best.pt` and a Raspberry Pi version (NCNN).
+You don't need an account or a key. Open `training/train_detector.ipynb` in Google Colab with a GPU to train for longer. At the end you download `best.pt` and a Raspberry Pi version (NCNN).
+
+To train on your own computer:
+
+```bash
+cd training
+python prepare_data.py dataset
+python train.py dataset
+```
 
 ## Measure it
 
@@ -68,4 +102,4 @@ They use made-up movement, so they check the logic and say nothing about accurac
 
 ## Licences
 
-Ultralytics YOLO is AGPL-3.0. A closed-source product needs their paid licence or a different model. The training pictures are CC BY 4.0 and need a credit.
+Ultralytics YOLO is AGPL-3.0. A closed-source product needs their paid licence or a different model. The swimmer pictures come from SeaDronesSee, through the CC0 copy `dronefreak/SeaDronesSee` on Hugging Face. The other pictures come from COCO, whose labels are CC BY 4.0. COCO's photos are from Flickr and keep their own licences.

@@ -1,5 +1,6 @@
 import csv
 import io
+import random
 
 import cv2
 import numpy as np
@@ -9,7 +10,7 @@ from aquawatch.camera import CameraMotion
 from aquawatch.distress import Observation
 from aquawatch.evaluate import score
 from aquawatch.run import watch
-from training.resplit import resplit, source_of
+from training.prepare_data import crop_around_swimmer
 
 
 def texture(width=1600, height=900):
@@ -71,20 +72,18 @@ def test_score_counts_hits_and_false_alarms():
     assert result["false_alarms"] == 1 and result["false_alarms_per_hour"] == 1.0
 
 
-def test_resplit_keeps_each_video_together(tmp_path):
-    assert source_of("video40-1-_mp4-100_jpg.rf.00ba8b.jpg") == "video40-1-"
-    assert source_of("e5_jpg.rf.7739d8.jpg") == "e5"
-    for i in range(100):
-        split = "train" if i % 5 else "valid"
-        stem = f"clip{i // 10}_mp4-{i}_jpg.rf.{i:04x}"
-        for kind, end in (("images", "jpg"), ("labels", "txt")):
-            folder = tmp_path / split / kind
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / f"{stem}.{end}").write_text("0 .5 .5 .1 .1")
-    assert resplit(tmp_path) == {"videos_or_photos": 10, "train": 80, "valid": 20}
-    found = {s: {source_of(p.name) for p in (tmp_path / s / "images").glob("*")}
-             for s in ("train", "valid")}
-    assert not found["train"] & found["valid"]
-    for s in ("train", "valid"):
-        assert len(list((tmp_path / s / "labels").glob("*.txt"))) == \
-            len(list((tmp_path / s / "images").glob("*.jpg")))
+def test_training_crop_has_the_swimmer_and_no_boat():
+    swimmer, boat = [1000, 1000, 40, 40], [1300, 1000, 200, 100]
+    for seed in range(50):
+        crop = crop_around_swimmer(3840, 2160, [swimmer], [boat], random.Random(seed))
+        if crop is None:
+            continue
+        x, y, size, [(cx, cy, w, h)] = crop
+        assert x + size <= boat[0] or y + size <= boat[1] or y >= boat[1] + boat[3]
+        assert (x + cx * size, y + cy * size) == pytest.approx((1020, 1020), abs=20)
+        assert w * size <= 40.01 and h * size <= 40.01
+
+
+def test_training_crop_gives_up_when_a_boat_is_always_in_view():
+    assert crop_around_swimmer(400, 400, [[100, 100, 40, 40]], [[0, 0, 400, 400]],
+                               random.Random(0)) is None
