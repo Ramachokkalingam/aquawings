@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+*.pt
+*_ncnn_model/
+*.onnx
+runs/
+dataset/
+datasets/
+results/
+alarms.jsonl
+*.mp4

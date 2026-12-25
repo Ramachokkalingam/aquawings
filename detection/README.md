@@ -1,0 +1,57 @@
+# Drowning detection
+
+This finds people in water from the drone's camera, follows each one, and raises an alarm when somebody stops moving normally. A person then checks the alarm. The code never drops the lifebuoy by itself.
+
+## How it decides
+
+A YOLO model finds the people. Then `aquawatch/distress.py` watches how each person moves over about 6 seconds and looks for three patterns:
+
+| Pattern | What it sees | Alarm after |
+|---|---|---|
+| struggling | stays in one place while bobbing or thrashing | 8 seconds |
+| motionless | stays in one place and barely moves | 12 seconds |
+| vanished | was in open water, then disappeared | 5 seconds |
+
+Someone treading water or floating on their back can look the same as someone in trouble, so expect false alarms. The times and limits are starting guesses, all listed in `Settings`. Tune them on your own videos.
+
+## Run it
+
+```bash
+cd detection
+pip install -r requirements.txt
+python -m aquawatch.run --weights best.pt --source pool.mp4 --save marked.mp4
+```
+
+Use `--source 0` for a USB camera and `--steady` when the camera is fixed to something. Alarms go to `alarms.jsonl`.
+
+A Pi Camera Module does not open with `--source 0` on current Raspberry Pi OS. Stream it instead, for example with `rpicam-vid`, and pass the stream address.
+
+The standard `yolo26n.pt` runs, but it only knows ordinary photos of people. On a SeaDronesSee drone clip with swimmers in open water it found the boats and none of the swimmers. Train it first.
+
+## Train it
+
+Open `training/train_detector.ipynb` in Google Colab with a GPU. It needs a free Roboflow key. At the end you download `best.pt` and a Raspberry Pi version (NCNN).
+
+## Measure it
+
+Film volunteers acting out drowning in a pool, with a lifeguard present. Film normal swimming too. Use different clips for tuning and for scoring. Run each scoring clip, save its alarms under the clip's name, and write down the real start and end times:
+
+```bash
+python -m aquawatch.run --weights best.pt --source pool_01.mp4 --alarms results/pool_01.jsonl
+python -m aquawatch.evaluate --truth truth.csv --alarms results
+```
+
+This prints how many acted drownings it caught, how long it took and how many false alarms came per hour. `aquawatch/evaluate.py` shows the format of `truth.csv`.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest
+```
+
+They use made-up movement, so they check the logic and say nothing about accuracy on real people.
+
+## Licences
+
+Ultralytics YOLO is AGPL-3.0. A closed-source product needs their paid licence or a different model. The training pictures are CC BY 4.0 and need a credit.
