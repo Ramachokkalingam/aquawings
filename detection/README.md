@@ -26,6 +26,8 @@ python -m aquawatch.run --weights best.pt --source pool.mp4 --save marked.mp4
 
 Use `--steady` when the camera is fixed to something. Alarms go to `alarms.jsonl`.
 
+To try it without installing anything, open `try_on_video.ipynb` in Google Colab, then choose the model file and a video.
+
 ### River floods
 
 ```bash
