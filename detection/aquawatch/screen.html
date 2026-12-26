@@ -10,6 +10,8 @@
   #banner { padding: 14px 16px; border-radius: 8px; background: #17303f; font-weight: 600; font-size: 22px; }
   #banner.alarm { background: #c1121f; }
   #banner.stale { background: #f2b705; color: #1c1600; }
+  #drone { padding: 10px 16px; border-radius: 8px; background: #17303f; }
+  #drone a { color: #9fd8ff; }
   img { width: 100%; display: block; border-radius: 8px; background: #000; min-height: 120px; }
   .alarm-row { border: 2px solid #e5383b; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
   .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
@@ -20,6 +22,7 @@
 </style>
 <main>
   <div id="banner" role="status">Connecting</div>
+  <div id="drone" hidden></div>
   <img src="video" alt="Live picture from the drone">
   <div id="alarms"></div>
 </main>
@@ -49,9 +52,24 @@ function addRow(id) {
   }
   row.append(text, buttons); list.append(row); rows.set(id, { row, text });
 }
+function showDrone(d) {
+  const box = document.getElementById("drone");
+  box.hidden = !d;
+  if (!d) return;
+  const facts = [d.mode, d.armed ? "armed" : "not armed"];
+  if (d.height_m !== null) facts.push(`${d.height_m} m up`);
+  if (d.battery_v) facts.push(`${d.battery_v.toFixed(1)} V`);
+  box.textContent = `Drone: ${facts.join(", ")}. ${d.doing}. `;
+  if (d.person_map) {
+    const link = document.createElement("a");
+    link.href = d.person_map; link.target = "_blank"; link.rel = "noopener"; link.textContent = "Open the person's position in Maps";
+    box.append(link);
+  }
+}
 async function refresh() {
   try {
     const state = await (await fetch("state", { signal: AbortSignal.timeout(2000) })).json();
+    showDrone(state.drone);
     const alarms = state.people.filter(p => p.state === "alarm"), ids = new Set(alarms.map(p => p.person));
     for (const [id, r] of rows) if (!ids.has(id)) { r.row.remove(); rows.delete(id); helping.delete(id); }
     for (const p of alarms) {

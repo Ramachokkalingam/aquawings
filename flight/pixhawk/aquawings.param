@@ -1,0 +1,54 @@
+# Aqua Wings settings for ArduPilot Copter 4.7 on a Pixhawk 2.4.8.
+# Load with Mission Planner: Config > Full Parameter List > Load from file > Write, twice,
+# with a restart after each. The second time fills in the GRIP_ values, which stay hidden
+# until GRIP_ENABLE is on.
+#
+# Frame: X quadcopter
+FRAME_CLASS,1
+FRAME_TYPE,1
+# Raspberry Pi on the TELEM2 socket, 115200 baud, MAVLink 2
+SERIAL2_PROTOCOL,2
+SERIAL2_BAUD,115
+# Channel 5, three-position switch: up Guided (the Pi may steer), middle Loiter, down RTL
+FLTMODE_CH,5
+FLTMODE1,4
+FLTMODE2,4
+FLTMODE3,5
+FLTMODE4,5
+FLTMODE5,6
+FLTMODE6,6
+# Channel 6, two-position switch: up holds the lifebuoy, down drops it.
+# ArduPilot normally works the other way round, so the switch is reversed here.
+RC6_OPTION,19
+RC6_REVERSED,1
+RC_OPTIONS,160
+# Release servo on AUX OUT 1. Set the GRIP_ positions on the bench for your servo. NEUTRAL is
+# where it sits while the Pixhawk starts, so keep it the same as GRAB.
+SERVO9_FUNCTION,28
+GRIP_ENABLE,1
+GRIP_TYPE,1
+GRIP_GRAB,1200
+GRIP_NEUTRAL,1200
+GRIP_RELEASE,1800
+# Transmitter lost: return to the take-off point
+FS_THR_ENABLE,1
+FS_THR_VALUE,975
+# The Pi is not a ground station, so losing it must not trigger anything
+FS_GCS_ENABLE,0
+# Pi stops sending speeds: stop and hover after 1 second
+GUID_TIMEOUT,1
+# Battery, 4S 5200 mAh: go home at 14.2 V, land at 13.6 V
+BATT_MONITOR,4
+BATT_CAPACITY,5200
+BATT_LOW_VOLT,14.2
+BATT_FS_LOW_ACT,2
+BATT_CRT_VOLT,13.6
+BATT_FS_CRT_ACT,1
+# Fence: 15 m high, 30 m from take-off, then return. Draw the area around people yourself.
+FENCE_ENABLE,1
+FENCE_TYPE,7
+FENCE_ACTION,1
+FENCE_ALT_MAX,15
+FENCE_RADIUS,30
+# Return at 8 m
+RTL_ALT_M,8
