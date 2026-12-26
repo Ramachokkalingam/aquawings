@@ -35,6 +35,7 @@ class Settings:
     recover_rate: float = 2.0        # how fast the timer runs down once they look fine
     edge_margin: float = 0.05        # leaving through the picture edge is not vanishing
     same_person_distance: float = 1.5  # body sizes; a new track this close is the same person
+    dropout_s: float = 1.0           # the detector may lose a person this long, as in splashing
     drowning_vote: float = 0.6       # share of frames the detector itself said "drowning"
 
 
@@ -46,11 +47,12 @@ class Observation:
     box: tuple                # x1, y1, x2, y2 in pixels
     in_water: bool = True
     looks_drowning: bool = False
+    sure: bool = True         # False: a weak detection, enough to follow but not to alarm
 
 
 @dataclass
 class Status:
-    track_id: int
+    track_id: int             # the person's own number, kept when the tracker renumbers them
     state: str                # "ok", "watch" or "alarm"
     reason: str               # "", "struggling", "motionless", "vanished" or "in flood water"
     seconds: float            # how long the current pattern has lasted
@@ -63,16 +65,20 @@ class _Person:
     box: tuple = (0, 0, 0, 0)
     first_seen: float = 0.0
     last_seen: float = 0.0
+    visible_s: float = 0.0       # time clearly seen, without the gaps
     timer: float = 0.0
     reason: str = ""
     near_edge: bool = False
     alarmed: bool = False
+    safe: bool = False
 
 
 class DistressMonitor:
     def __init__(self, settings=None):
         self.settings = settings or Settings()
-        self.people = {}
+        self.people = {}           # person's number -> _Person
+        self._person_of = {}       # tracker's number -> person's number
+        self._count = 0
         self._last_time = None
 
     def move_camera(self, matrix):
@@ -94,47 +100,58 @@ class DistressMonitor:
         """Feed one frame. Returns a Status for every person being followed."""
         dt = 0.0 if self._last_time is None else max(0.0, now - self._last_time)
         self._last_time = now
-        visible = {obs.track_id for obs in observations}
-        seen = set()
+        in_water = []
         for obs in observations:
-            if not obs.in_water:
-                self.people.pop(obs.track_id, None)
-                continue
-            seen.add(obs.track_id)
-            if obs.track_id not in self.people:
-                self._take_over(obs, visible)
-            self._observe(now, dt, obs, frame_size)
+            if obs.in_water:
+                in_water.append(obs)
+            else:
+                self.people.pop(self._person_of.pop(obs.track_id, None), None)
 
-        statuses = []
-        for track_id in list(self.people):
-            p = self.people[track_id]
-            if track_id not in seen and not self._missing(now, p, frame_size):
-                del self.people[track_id]
-                continue
-            statuses.append(self._status(track_id, p))
-        return statuses
+        # People the tracker still knows come first, so a new number cannot take their place.
+        seen, new = {}, []
+        for obs in in_water:
+            person = self._person_of.get(obs.track_id)
+            if person in self.people and person not in seen:
+                seen[person] = obs
+            else:
+                new.append(obs)
+        for obs in new:
+            person = self._recognise(obs, seen)
+            if person is None:
+                self._count += 1
+                person = self._count
+            self._person_of[obs.track_id] = person
+            seen[person] = obs
+        for person, obs in seen.items():
+            self._observe(now, dt, person, obs, frame_size)
 
-    def _take_over(self, obs, visible):
-        """Trackers give a person a new number after losing them. Keep their record."""
+        for person in list(self.people):
+            if person not in seen and not self._missing(now, self.people[person], frame_size):
+                del self.people[person]
+        self._person_of = {t: n for t, n in self._person_of.items() if n in self.people}
+        return [self._status(person, p) for person, p in self.people.items()]
+
+    def _recognise(self, obs, seen):
+        """Trackers give a person a new number after losing them. Find who it was, or None."""
         x1, y1, x2, y2 = obs.box
-        body = max(x2 - x1, y2 - y1)
-        nearest, best = None, self.settings.same_person_distance * body
-        for track_id, p in self.people.items():
-            if track_id in visible:
+        nearest, best = None, self.settings.same_person_distance * max(x2 - x1, y2 - y1)
+        for person, p in self.people.items():
+            if person in seen:
                 continue
             a1, b1, a2, b2 = p.box
             distance = float(np.hypot((x1 + x2 - a1 - a2) / 2, (y1 + y2 - b1 - b2) / 2))
             if distance < best:
-                nearest, best = track_id, distance
-        if nearest is not None:
-            self.people[obs.track_id] = self.people.pop(nearest)
+                nearest, best = person, distance
+        return nearest
 
-    def _observe(self, now, dt, obs, frame_size):
+    def _observe(self, now, dt, person, obs, frame_size):
         s = self.settings
-        p = self.people.get(obs.track_id)
+        p = self.people.get(person)
         if p is None:
-            p = self.people[obs.track_id] = _Person(first_seen=now)
-        if p.reason == "vanished":           # they came back up
+            p = self.people[person] = _Person(first_seen=now)
+        elif obs.sure:
+            p.visible_s += dt
+        if p.reason == "vanished" and not s.flood:      # they came back up
             p.timer, p.reason, p.alarmed = 0.0, "", False
         x1, y1, x2, y2 = obs.box
         p.history.append((now, (x1 + x2) / 2, (y1 + y2) / 2, x2 - x1, y2 - y1,
@@ -144,8 +161,11 @@ class DistressMonitor:
         p.box, p.last_seen = tuple(obs.box), now
         p.near_edge = self._near_edge(obs.box, frame_size)
 
+        if s.flood and p.safe:
+            p.reason, p.timer, p.alarmed = "", 0.0, False
+            return
         if s.flood:
-            p.reason, p.timer = "in flood water", now - p.first_seen
+            p.reason, p.timer = "in flood water", p.visible_s
             p.alarmed = p.alarmed or p.timer >= s.flood_alarm_s
             return
         pattern = self._pattern(now, p)
@@ -185,15 +205,15 @@ class DistressMonitor:
     def _missing(self, now, p, frame_size):
         """Handle a person not seen this frame. Returns False to forget them."""
         s = self.settings
-        seen_enough = s.flood_alarm_s if s.flood else s.min_history_s
-        if p.near_edge or p.last_seen - p.first_seen < seen_enough:
+        gone = now - p.last_seen
+        if gone < s.dropout_s:
+            return True
+        if p.near_edge or p.visible_s < (s.flood_alarm_s if s.flood else s.min_history_s):
             return False
         if self._near_edge(p.box, frame_size):      # the camera panned away
             return False
-        gone = now - p.last_seen
-        if gone >= 1.0:                              # ignore short detector drop-outs
-            p.reason, p.timer = "vanished", gone
-            p.alarmed = p.alarmed or gone >= s.vanished_alarm_s
+        p.reason, p.timer = "vanished", gone
+        p.alarmed = p.alarmed or gone >= s.vanished_alarm_s
         return True
 
     def _near_edge(self, box, frame_size):
@@ -203,10 +223,18 @@ class DistressMonitor:
         return x1 < mx or y1 < my or x2 > width - mx or y2 > height - my
 
     @staticmethod
-    def _status(track_id, p):
+    def _status(person, p):
         state = "alarm" if p.alarmed else ("watch" if p.reason else "ok")
-        return Status(track_id, state, p.reason, round(p.timer, 2), p.box)
+        return Status(person, state, p.reason, round(p.timer, 2), p.box)
 
-    def clear(self, track_id):
-        """Forget a person, for example once an operator says they are safe."""
-        self.people.pop(track_id, None)
+    def clear(self, person):
+        """An operator says this person is safe.
+
+        Normally their record starts again, so they can raise a new alarm later. In a flood
+        that would be 2 seconds later, so they stay quiet unless they vanish.
+        """
+        if self.settings.flood and person in self.people:
+            self.people[person].safe = True
+            self.people[person].alarmed = False
+        else:
+            self.people.pop(person, None)

@@ -12,7 +12,9 @@ A YOLO model finds the people. Then `aquawatch/distress.py` watches how each per
 | motionless | stays in one place and barely moves | 12 seconds |
 | vanished | was in open water, then disappeared | 5 seconds |
 
-Someone treading water or floating on their back can look the same as someone in trouble, so expect false alarms. The times and limits are starting guesses, all listed in `Settings`. Tune them on your own videos.
+Each person keeps one number and raises one alarm, even if they disappear in splashing for up to a second or the tracker loses them and finds them again.
+
+Someone hidden behind a float can look "vanished". Someone treading water or floating on their back can look the same as someone in trouble, so expect false alarms. The times and limits are starting guesses, all listed in `Settings`. Tune them on your own videos.
 
 ## Run it
 

@@ -82,7 +82,7 @@ class Scripted:
     def show(self, _, statuses):
         self.states.append(statuses[0].state)
         if statuses[0].state == "alarm" and self.states.count("alarm") == 1:
-            self.pending.append((7, "safe"))
+            self.pending.append((statuses[0].track_id, "safe"))
 
     def take_answers(self):
         pending, self.pending = self.pending, []

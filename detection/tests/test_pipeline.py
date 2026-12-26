@@ -59,7 +59,7 @@ def test_whole_pipeline_reports_one_alarm():
     frames, _ = watch(capture, find_people, alarms.append)
     assert frames == 200
     assert [a["reason"] for a in alarms] == ["struggling"]
-    assert alarms[0]["person"] == 7 and 0 < alarms[0]["x"] < 1
+    assert alarms[0]["person"] == 1 and 0 < alarms[0]["x"] < 1
 
 
 def test_score_counts_hits_and_false_alarms():
