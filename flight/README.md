@@ -28,11 +28,23 @@ Never use `--guide` with a person in the water. Fly the volunteer part of the de
 
 ## Radio
 
-You need at least 6 channels: four for the sticks, one for the flight mode and one for the drop. The FlySky FS-i6 with the FS-iA6B receiver has 6.
+These steps are for the FlySky FS-i6 with the **FS-iA6B** receiver. The older FS-iA6, without the B, has no PPM output, so it cannot plug straight into the Pixhawk. The menu names come from FlySky's manual and user guides. Yours may differ slightly.
 
-1. On the transmitter, turn on PPM output. Assign channel 5 to the three-position switch (SWC) and channel 6 to a two-position switch (SWA).
-2. Connect the receiver's PPM pin to the Pixhawk's RC IN, with 5 V and ground.
-3. Set the receiver's failsafe with the throttle below 975 and channel 6 on hold. Check it on the bench, propellers off: switch off the transmitter, then look for "Radio Failsafe" in Mission Planner. The lifebuoy servo must not move.
+Hold OK to open the menu, and hold Cancel to save each page.
+
+1. System setup, RX setup, PPM output: turn it on. Connect the receiver's PPM/CH1 pins to the Pixhawk's RC IN (signal, 5 V and ground).
+2. Functions setup, Aux. channels: set channel 5 to SwC and channel 6 to SwA.
+3. In Mission Planner, run the radio calibration with the end points at 100%.
+4. Set the failsafe, so the Pixhawk notices when the transmitter is lost:
+   1. Functions setup, End points: set the low end of channel 3 (throttle) to 120%.
+   2. Throttle stick fully down, SwA up. In System setup, RX setup, Failsafe, save channels 3 and 6.
+   3. Put the low end of channel 3 back to 100%.
+5. Propellers off, look at the radio calibration page in Mission Planner:
+   - SwC should read about 1000 up, 1500 in the middle and 2000 down.
+   - SwA should read about 1000 up and 2000 down. If a switch is the wrong way round, reverse that channel on the transmitter.
+   - Switch the transmitter off. Channel 3 must fall below 975, Mission Planner must show a radio failsafe, and the lifebuoy servo must not move.
+
+Do not fly until step 5 passes.
 
 ## Wiring
 
