@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aqua Wings alarm screen</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d1b24; color: #f2f6f8; font: 18px/1.4 system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; }
+  #banner { padding: 14px 16px; border-radius: 8px; background: #17303f; font-weight: 600; font-size: 22px; }
+  #banner.alarm { background: #c1121f; }
+  #banner.stale { background: #f2b705; color: #1c1600; }
+  img { width: 100%; display: block; border-radius: 8px; background: #000; min-height: 120px; }
+  .alarm-row { border: 2px solid #e5383b; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  button { flex: 1 1 200px; min-height: 60px; border: 0; border-radius: 8px; font: 600 19px system-ui, sans-serif; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .help { background: #e5383b; color: #fff; }
+  .safe { background: #d8e6ed; color: #0d1b24; }
+</style>
+<main>
+  <div id="banner" role="status">Connecting</div>
+  <img src="video" alt="Live picture from the drone">
+  <div id="alarms"></div>
+</main>
+<script>
+const words = { struggling: "is struggling in one place", motionless: "has stopped moving", vanished: "has disappeared", "in flood water": "is in flood water" };
+const banner = document.getElementById("banner"), list = document.getElementById("alarms"), rows = new Map();
+const helping = new Set();
+
+function setBanner(kind, text) {
+  if (banner.className !== kind) banner.className = kind;
+  if (banner.textContent !== text) banner.textContent = text;
+}
+async function answer(id, kind) {
+  try {
+    const reply = await fetch(kind + "/" + id, { method: "POST" });
+    if (!reply.ok) throw new Error();
+    if (kind === "help") helping.add(id);
+  } catch { setBanner("stale", "That did not reach the drone. Watch the pool and press again."); }
+}
+function addRow(id) {
+  const row = document.createElement("div"), text = document.createElement("div"), buttons = document.createElement("div");
+  row.className = "alarm-row"; buttons.className = "buttons";
+  for (const [kind, label] of [["help", "Needs help"], ["safe", "Person is safe"]]) {
+    const b = document.createElement("button");
+    b.className = kind; b.textContent = label; b.onclick = () => answer(id, kind);
+    buttons.append(b);
+  }
+  row.append(text, buttons); list.append(row); rows.set(id, { row, text });
+}
+async function refresh() {
+  try {
+    const state = await (await fetch("state", { signal: AbortSignal.timeout(2000) })).json();
+    const alarms = state.people.filter(p => p.state === "alarm"), ids = new Set(alarms.map(p => p.person));
+    for (const [id, r] of rows) if (!ids.has(id)) { r.row.remove(); rows.delete(id); helping.delete(id); }
+    for (const p of alarms) {
+      if (!rows.has(p.person)) addRow(p.person);
+      rows.get(p.person).text.textContent =
+        `Person ${p.person} ${words[p.reason]} (${p.seconds} s)` + (helping.has(p.person) ? ". Marked as needing help." : "");
+    }
+    if (state.picture_age_s === null) setBanner("stale", "Waiting for the camera");
+    else if (state.picture_age_s > 3) setBanner("stale", "Picture has frozen. Watch the pool yourself.");
+    else if (alarms.length) setBanner("alarm", alarms.length === 1 ? "Check this person now" : `Check these ${alarms.length} people now`);
+    else setBanner("", state.people.length === 1 ? "Watching 1 person" : `Watching ${state.people.length} people`);
+  } catch { setBanner("stale", "Lost contact with the drone. Watch the pool yourself."); }
+  setTimeout(refresh, 500);
+}
+refresh();
+</script>
+</html>
