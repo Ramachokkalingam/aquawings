@@ -59,6 +59,16 @@ Do not fly until step 5 passes.
 - The release servo's signal goes to AUX OUT 1. The Pixhawk's servo rail has no power of its own, so give the servo a separate 5 V supply with a shared ground.
 - Leave the servo unplugged for the volunteer part of the demo.
 
+### GPS
+
+A NEO-M8M works without changing the settings file. It forgets its own setup when the power goes off, and ArduPilot sends it again at every start.
+
+- Plug the GPS wires (5 V, ground, TX, RX) into the Pixhawk's GPS socket. The GPS's TX goes to the Pixhawk's RX, and its RX to the Pixhawk's TX.
+- If the module also has SDA and SCL wires, it has a compass. Plug those into the I2C socket.
+- If it has no compass, buy a module that does. The Pixhawk has its own compass, but on a small drone it sits close to the battery wires, which disturb it. A wrong heading also sends the Pi's steering the wrong way.
+- Mount it on a mast, arrow pointing forward, at least 10 cm from the battery and power wires and with a clear view of the sky.
+- Outdoors, wait for "3D Fix" in Mission Planner before arming.
+
 ## Set up the Pixhawk
 
 Shops sell this board as "PX4". Load ArduPilot Copter on it instead, because this code was written and tested for ArduPilot 4.7.3. The program stops if it finds PX4.
