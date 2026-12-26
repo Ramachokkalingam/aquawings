@@ -12,7 +12,9 @@ A YOLO model finds the people. Then `aquawatch/distress.py` watches how each per
 | motionless | stays in one place and barely moves | 12 seconds |
 | vanished | was in open water, then disappeared | 5 seconds |
 
-Someone treading water or floating on their back can look the same as someone in trouble, so expect false alarms. The times and limits are starting guesses, all listed in `Settings`. Tune them on your own videos.
+Each person keeps one number and raises one alarm, even if they disappear in splashing for up to a second or the tracker loses them and finds them again.
+
+Someone hidden behind a float can look "vanished". Someone treading water or floating on their back can look the same as someone in trouble, so expect false alarms. The times and limits are starting guesses, all listed in `Settings`. Tune them on your own videos.
 
 ## Run it
 
@@ -25,6 +27,8 @@ python -m aquawatch.run --weights best.pt --source pool.mp4 --save marked.mp4
 `best.pt` stands for whichever trained model you use, such as `aquawings26s.pt`.
 
 Use `--steady` when the camera is fixed to something. Alarms go to `alarms.jsonl`.
+
+To try it without installing anything, open `try_on_video.ipynb` in Google Colab, then choose the model file and a video.
 
 ### River floods
 

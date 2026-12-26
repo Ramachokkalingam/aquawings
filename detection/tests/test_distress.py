@@ -124,7 +124,7 @@ def test_coming_back_up_under_a_new_number_ends_the_vanished_alarm():
     alarm, _ = play(16, lambda t: (300 + 30 * t, 360, 60, 40) if t < 8 else None, monitor)
     assert alarm[1] == "vanished"
     statuses = monitor.update(16.0, [Observation(9, (520, 340, 580, 380))], SIZE)
-    assert [(s.track_id, s.state) for s in statuses] == [(9, "ok")]
+    assert [(s.track_id, s.state) for s in statuses] == [(1, "ok")]
 
 
 def test_flood_mode_alarms_for_someone_carried_by_the_current():
@@ -140,3 +140,58 @@ def test_flood_mode_reports_someone_going_under():
     monitor = DistressMonitor(Settings(flood=True))
     _, statuses = play(12, lambda t: (300 + 30 * t, 360, 60, 40) if t < 4 else None, monitor)
     assert statuses[0].state == "alarm" and statuses[0].reason == "vanished"
+
+
+def alarms_raised(monitor, frames):
+    """frames: a list of {tracker number: (cx, cy)} at FPS. Returns who alarmed, in order."""
+    raised, active = [], set()
+    for i, people in enumerate(frames):
+        seen = [Observation(n, (x - 20, y - 20, x + 20, y + 20)) for n, (x, y) in people.items()]
+        now = {s.track_id for s in monitor.update(i / FPS, seen, SIZE) if s.state == "alarm"}
+        raised += sorted(now - active)
+        active = now
+    return raised
+
+
+def test_flood_mode_raises_one_alarm_per_person_when_the_tracker_renumbers():
+    frames = [{1 + i // 15: (400, 300), 100 + i // 25: (460, 300)} for i in range(100)]
+    assert alarms_raised(DistressMonitor(Settings(flood=True)), frames) == [1, 2]
+
+
+def test_flood_mode_notices_someone_the_detector_sees_half_the_time():
+    frames = [{i: (400, 300)} if i % 6 < 3 else {} for i in range(80)]
+    assert alarms_raised(DistressMonitor(Settings(flood=True)), frames) == [1]
+
+
+def test_flood_mode_does_not_alarm_again_when_someone_comes_back_up():
+    frames = [{1: (400, 300)}] * 30 + [{}] * 60 + [{2: (400, 300)}] * 40
+    assert alarms_raised(DistressMonitor(Settings(flood=True)), frames) == [1]
+
+
+def test_flood_mode_stays_quiet_about_someone_marked_safe_until_they_vanish():
+    monitor = DistressMonitor(Settings(flood=True))
+    assert alarms_raised(monitor, [{1: (400, 300)}] * 30) == [1]
+    monitor.clear(1)
+    box = (380, 280, 420, 320)
+    for i in range(30, 90):
+        assert monitor.update(i / FPS, [Observation(1, box)], SIZE)[0].state == "ok"
+    for i in range(90, 150):
+        statuses = monitor.update(i / FPS, [], SIZE)
+    assert (statuses[0].state, statuses[0].reason) == ("alarm", "vanished")
+
+
+def test_two_people_side_by_side_keep_their_own_numbers():
+    monitor = DistressMonitor()
+    pair = [Observation(5, (380, 280, 420, 320)), Observation(6, (430, 280, 470, 320))]
+    monitor.update(0.0, pair, SIZE)
+    # The tracker loses 5 and gives that person number 7, while 6 is still followed.
+    statuses = monitor.update(0.1, [Observation(7, pair[0].box), pair[1]], SIZE)
+    assert {s.track_id: s.box[0] for s in statuses} == {1: 380, 2: 430}
+
+
+def test_weak_detections_alone_do_not_raise_a_flood_alarm():
+    monitor = DistressMonitor(Settings(flood=True))
+    for i in range(100):
+        sure = i % 10 == 0
+        statuses = monitor.update(i / FPS, [Observation(1, (380, 280, 420, 320), sure=sure)], SIZE)
+    assert statuses[0].state == "watch"
